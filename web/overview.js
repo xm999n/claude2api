@@ -5,7 +5,18 @@ function initOverview(root, api, showMsg) {
   const numbers = new Intl.NumberFormat("zh-CN");
   const shortNumbers = new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 1 });
   const dayFormat = new Intl.DateTimeFormat("sv-SE");
-  const colors = ["#36a3cf", "#45a883", "#9181dd", "#d4a45a"];
+  // Canvas cannot resolve CSS variables, so read the active theme's tokens.
+  const token = (name, fallback) => (window.theme ? window.theme.token(name, fallback) : fallback);
+  function palette() {
+    return {
+      input: token("--series-1", "#d97757"),
+      output: token("--series-2", "#6ba8bf"),
+      thinking: token("--warn", "#d9a441"),
+      requests: token("--muted", "#a09d95"),
+      grid: token("--border", "#302f2c"),
+      text: token("--muted", "#a09d95"),
+    };
+  }
   const sourceNames = { "chat/completions": "Chat 对话", responses: "Responses 对话", messages: "Claude 对话", mirror: "网页对话" };
   // Canvas text is not in the DOM, so route it through the i18n helper.
   const tl = (text) => (window.i18n ? window.i18n.t(text) : text);
@@ -53,6 +64,7 @@ function initOverview(root, api, showMsg) {
       $("#overview-sources").innerHTML = '<div class="overview-empty">暂无对话记录</div>';
       return;
     }
+    const colors = [token("--series-1", "#d97757"), token("--series-2", "#6ba8bf"), token("--warn", "#d9a441"), token("--accent", "#d97757")];
     const bar = sources.map((source, index) => `<span style="flex:${source.requests};background:${colors[index]}" title="${esc(sourceNames[source.name])} · ${numbers.format(source.requests)} 次"></span>`).join("");
     const rows = sources.map((source, index) => `<div class="source-row"><i style="background:${colors[index]}"></i><div><b>${esc(sourceNames[source.name])}</b><small>成功率 ${(source.successes / source.requests * 100).toFixed(1)}% · ${shortNumbers.format(source.total_tokens)} 估算 Token</small></div><div class="source-value"><b>${numbers.format(source.requests)}</b><small>${(source.requests / requests * 100).toFixed(1)}%</small></div></div>`).join("");
     $("#overview-sources").innerHTML = `<div class="source-bar">${bar}</div>${rows}`;
@@ -60,7 +72,7 @@ function initOverview(root, api, showMsg) {
 
   function renderGroups(rows, total) {
     $("#overview-group-label").textContent = group === "model" ? "模型" : "账号";
-    $("#overview-rows").innerHTML = rows.length ? rows.map((row) => `<tr><td><button class="usage-copy${group === "model" ? " model-icon-label" : ""}" data-copy="${esc(row.name)}" title="点击复制">${esc(row.name || "未分配账号")}</button></td><td>${numbers.format(row.requests)}</td><td>${(row.successes / row.requests * 100).toFixed(1)}%</td><td>${numbers.format(row.input_tokens)}</td><td>${numbers.format(row.output_tokens)}</td><td>${numbers.format(row.thinking_tokens)}</td><td class="usage-total">${numbers.format(row.total_tokens)}</td></tr>`).join("") : '<tr><td colspan="7" class="empty">暂无对话记录</td></tr>';
+    $("#overview-rows").innerHTML = rows.length ? rows.map((row) => `<tr><td data-label="${group === "model" ? "模型" : "账号"}"><button class="usage-copy${group === "model" ? " model-icon-label" : ""}" data-copy="${esc(row.name)}" title="点击复制">${esc(row.name || "未分配账号")}</button></td><td data-label="请求">${numbers.format(row.requests)}</td><td data-label="成功率">${(row.successes / row.requests * 100).toFixed(1)}%</td><td data-label="输入">${numbers.format(row.input_tokens)}</td><td data-label="回答与工具">${numbers.format(row.output_tokens)}</td><td data-label="可见思考">${numbers.format(row.thinking_tokens)}</td><td class="usage-total" data-label="总量">${numbers.format(row.total_tokens)}</td></tr>`).join("") : '<tr><td colspan="7" class="empty">暂无对话记录</td></tr>';
     const totalPages = Math.max(1, Math.ceil(total / pageSizes[group]));
     $("#overview-pager").innerHTML = `<button class="page-btn" data-step="-1"${pages[group] === 1 ? " disabled" : ""}>上一页</button><span class="pager-info">${pages[group]} / ${totalPages} 页 · 共 ${numbers.format(total)} 条</span><button class="page-btn" data-step="1"${pages[group] >= totalPages ? " disabled" : ""}>下一页</button>`;
   }
@@ -68,6 +80,7 @@ function initOverview(root, api, showMsg) {
   function renderTrend(rows) {
     if (chart) chart.destroy();
     if (typeof Chart !== "function") throw new Error("图表加载失败，请刷新页面");
+    const c = palette();
     const dates = [];
     const byDay = new Map(rows.map((row) => [row.name, row]));
     const start = new Date();
@@ -81,21 +94,21 @@ function initOverview(root, api, showMsg) {
       data: {
         labels: dates,
         datasets: [
-          { label: tl(chartLabels[0]), data: dates.map((date) => byDay.get(date)?.input_tokens ?? 0), borderColor: colors[0], backgroundColor: "#36a3cf15", fill: true, yAxisID: "tokens" },
-          { label: tl(chartLabels[1]), data: dates.map((date) => byDay.get(date)?.output_tokens ?? 0), borderColor: colors[1], backgroundColor: "#45a88315", fill: true, yAxisID: "tokens" },
-          { label: tl(chartLabels[2]), data: dates.map((date) => byDay.get(date)?.thinking_tokens ?? 0), borderColor: colors[2], yAxisID: "tokens" },
-          { label: tl(chartLabels[3]), data: dates.map((date) => byDay.get(date)?.requests ?? 0), borderColor: "#9ca6ad", borderDash: [4, 4], yAxisID: "requests" },
+          { label: tl(chartLabels[0]), data: dates.map((date) => byDay.get(date)?.input_tokens ?? 0), borderColor: c.input, backgroundColor: c.input + "22", fill: true, yAxisID: "tokens" },
+          { label: tl(chartLabels[1]), data: dates.map((date) => byDay.get(date)?.output_tokens ?? 0), borderColor: c.output, backgroundColor: c.output + "22", fill: true, yAxisID: "tokens" },
+          { label: tl(chartLabels[2]), data: dates.map((date) => byDay.get(date)?.thinking_tokens ?? 0), borderColor: c.thinking, yAxisID: "tokens" },
+          { label: tl(chartLabels[3]), data: dates.map((date) => byDay.get(date)?.requests ?? 0), borderColor: c.requests, borderDash: [4, 4], yAxisID: "requests" },
         ],
       },
       options: {
         responsive: true, maintainAspectRatio: false,
         interaction: { intersect: false, mode: "index" },
         elements: { point: { radius: 0, hitRadius: 5 }, line: { borderWidth: 1.7, tension: 0.25 } },
-        plugins: { legend: { position: "bottom", labels: { usePointStyle: true, boxWidth: 6, font: { size: 11 } } } },
+        plugins: { legend: { position: "bottom", labels: { usePointStyle: true, boxWidth: 6, color: c.text, font: { size: 11 } } } },
         scales: {
-          x: { grid: { display: false }, ticks: { maxTicksLimit: 8, callback: (value) => dates[value].slice(5) } },
-          tokens: { beginAtZero: true, grid: { color: "#80808012" }, ticks: { callback: (value) => tl(shortNumbers.format(value)) } },
-          requests: { beginAtZero: true, position: "right", grid: { display: false }, ticks: { precision: 0 } },
+          x: { grid: { display: false }, ticks: { maxTicksLimit: 8, color: c.text, callback: (value) => dates[value].slice(5) } },
+          tokens: { beginAtZero: true, grid: { color: c.grid }, ticks: { color: c.text, callback: (value) => tl(shortNumbers.format(value)) } },
+          requests: { beginAtZero: true, position: "right", grid: { display: false }, ticks: { precision: 0, color: c.text } },
         },
       },
     });
@@ -125,6 +138,22 @@ function initOverview(root, api, showMsg) {
     chart.data.datasets.forEach((dataset, index) => { dataset.label = tl(chartLabels[index]); });
     chart.update();
     chart.resize();
+  });
+  // Chart colours come from CSS tokens, so a theme flip needs a full redraw.
+  document.addEventListener("claude2api:themechange", () => {
+    if (!chart) return;
+    const c = palette();
+    const [input, output, thinking, requests] = chart.data.datasets;
+    input.borderColor = c.input; input.backgroundColor = c.input + "22";
+    output.borderColor = c.output; output.backgroundColor = c.output + "22";
+    thinking.borderColor = c.thinking;
+    requests.borderColor = c.requests;
+    chart.options.plugins.legend.labels.color = c.text;
+    chart.options.scales.x.ticks.color = c.text;
+    chart.options.scales.tokens.ticks.color = c.text;
+    chart.options.scales.tokens.grid.color = c.grid;
+    chart.options.scales.requests.ticks.color = c.text;
+    chart.update();
   });
   $("#overview-refresh").addEventListener("click", load);
   $(".overview-ranges").addEventListener("click", (event) => {

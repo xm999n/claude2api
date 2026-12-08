@@ -4,14 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Claude2API</title>
+    <script src="/static/theme.js"></script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.6.2/dist/css/tom-select.css" />
     <link rel="stylesheet" href="/static/style.css" />
     <script src="/static/i18n.js"></script>
   </head>
   <body>
     <section class="view view-login hidden">
-      <button type="button" class="lang-toggle" data-lang-toggle translate="no" aria-label="Switch language">EN</button>
       <div class="login-shell">
+        <div class="login-controls">
+          <button type="button" class="icon-btn" data-theme-toggle translate="no" aria-label="切换主题"><span data-theme-icon aria-hidden="true">☀</span></button>
+          <button type="button" class="lang-toggle icon-btn" data-lang-toggle translate="no" aria-label="Switch language">EN</button>
+        </div>
         <div class="box">
           <a class="login-brand" href="/" aria-label="Claude2API 首页">
             <span class="login-logo"><img src="/static/claude.svg" alt="" /></span>
@@ -37,7 +41,11 @@
     </section>
 
     <div class="view view-admin hidden app">
-      <aside class="sidebar">
+      <button type="button" class="mobile-bar-toggle icon-btn" id="nav-toggle" aria-label="打开菜单" aria-controls="sidebar" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+      </button>
+      <div class="sidebar-scrim" id="nav-scrim" hidden></div>
+      <aside class="sidebar" id="sidebar">
         <div class="brand">
           <div class="brand-mark">
             <img src="/static/claude.svg" alt="Claude2API" class="logo" />
@@ -45,6 +53,9 @@
           <div>
             <h1>Claude2API</h1>
           </div>
+          <button type="button" class="icon-btn sidebar-close" id="nav-close" aria-label="关闭菜单">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
         </div>
         <nav class="nav" id="nav">
           <button class="nav-item" data-page="overview">数据概览</button>
@@ -60,7 +71,10 @@
           <div class="project-links">
             <a class="github-link nav-link" href="https://github.com/basketikun/claude2api" target="_blank" rel="noopener noreferrer"><img src="/static/github.svg" alt="" width="16" height="16">GitHub</a>
             <button id="app-version" type="button" class="version-link nav-link" aria-haspopup="dialog" aria-controls="version-dialog" title="查看版本更新记录"><span id="app-version-text">读取版本…</span><i id="version-update-dot" class="hidden" aria-hidden="true"></i></button>
-            <button type="button" class="lang-toggle" data-lang-toggle translate="no" aria-label="Switch language">EN</button>
+          </div>
+          <div class="nav-foot-controls">
+            <button type="button" class="icon-btn" data-theme-toggle translate="no" aria-label="切换主题"><span data-theme-icon aria-hidden="true">☀</span></button>
+            <button type="button" class="lang-toggle icon-btn" data-lang-toggle translate="no" aria-label="Switch language">EN</button>
           </div>
           <span id="version-update-status" class="version-update-status hidden" role="status"></span>
           <button id="btn-logout" class="nav-link nav-logout">退出登录</button>

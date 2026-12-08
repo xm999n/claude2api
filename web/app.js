@@ -276,16 +276,16 @@ function renderTable() {
 
   body.innerHTML = pageRows
     .map((a, i) => `<tr data-email="${esc(a.email)}">
-      <td>${start + i + 1}</td>
-      <td class="mono">${esc(a.email)}</td>
-      <td>${statusBadge(a.status)}</td>
-      <td><span class="account-plan" title="${esc(a.subscription_plan)}">${esc(accountPlanText(a.subscription_plan))}</span></td>
-      <td class="account-usage-cell" title="${esc(a.usage_updated_at ? `记录于 ${fmtTime(a.usage_updated_at)}` : "")}">${renderAccountUsage(a, "5h")}</td>
-      <td class="account-usage-cell" title="${esc(a.usage_updated_at ? `记录于 ${fmtTime(a.usage_updated_at)}` : "")}">${renderAccountUsage(a, "7d")}</td>
-      <td class="mono">${esc(fmtTime(a.created_at) || "—")}</td>
-      <td>${esc(fmtSurvived(a.created_at))}</td>
-      <td class="mono">${esc(fmtTime(a.updated_at) || "—")}</td>
-      <td>
+      <td class="col-idx" data-label="#">${start + i + 1}</td>
+      <td class="mono" data-label="邮箱">${esc(a.email)}</td>
+      <td data-label="状态">${statusBadge(a.status)}</td>
+      <td data-label="套餐"><span class="account-plan" title="${esc(a.subscription_plan)}">${esc(accountPlanText(a.subscription_plan))}</span></td>
+      <td class="account-usage-cell" data-label="5 小时用量" title="${esc(a.usage_updated_at ? `记录于 ${fmtTime(a.usage_updated_at)}` : "")}">${renderAccountUsage(a, "5h")}</td>
+      <td class="account-usage-cell" data-label="7 天用量" title="${esc(a.usage_updated_at ? `记录于 ${fmtTime(a.usage_updated_at)}` : "")}">${renderAccountUsage(a, "7d")}</td>
+      <td class="mono" data-label="创建日期">${esc(fmtTime(a.created_at) || "—")}</td>
+      <td data-label="已存活">${esc(fmtSurvived(a.created_at))}</td>
+      <td class="mono" data-label="上次刷新">${esc(fmtTime(a.updated_at) || "—")}</td>
+      <td class="col-act" data-label="操作">
         <button class="btn-sm act-refresh">刷新</button>
         <button class="btn-sm act-detail">详情</button>
         <button class="btn-sm btn-danger act-del">删除</button>
@@ -1033,13 +1033,13 @@ async function loadKeys() {
       .map(
         (k, i) => `
       <tr data-id="${k.id}">
-        <td>${i + 1}</td>
-        <td>${esc(k.name || "—")}</td>
-        <td><div class="key-cell"><span class="k">${esc(k.key)}</span>
+        <td class="col-idx" data-label="#">${i + 1}</td>
+        <td data-label="备注">${esc(k.name || "—")}</td>
+        <td data-label="密钥"><div class="key-cell"><span class="k">${esc(k.key)}</span>
           <button class="btn-sm act-copy">复制</button></div></td>
-        <td>${renderKeyScopeCell(k)}</td>
-        <td class="mono">${esc(fmtTime(k.created_at) || "—")}</td>
-        <td>
+        <td data-label="作用域">${renderKeyScopeCell(k)}</td>
+        <td class="mono" data-label="创建时间">${esc(fmtTime(k.created_at) || "—")}</td>
+        <td class="col-act" data-label="操作">
           <button class="btn-sm act-key-edit">编辑</button>
           <button class="btn-sm btn-danger act-key-del">删除</button>
         </td>
@@ -1165,16 +1165,16 @@ async function loadLogs() {
         const firstTone = l.first_token_ms === 0 ? "muted" : l.first_token_ms <= 3000 ? "ok" : l.first_token_ms <= 10000 ? "warn" : "err";
         const durationTone = l.duration_ms === 0 ? "muted" : l.duration_ms <= 30000 ? "ok" : l.duration_ms <= 60000 ? "warn" : "err";
         return `<tr data-log-id="${l.id}" class="${l.success ? "" : "log-failed"}">
-        <td><input class="log-check" type="checkbox" value="${l.id}" aria-label="选择日志 ${l.id}"></td>
-        <td class="log-time"><time datetime="${esc(l.created_at)}">${esc(fmtTime(l.created_at))}</time></td>
-        <td>${l.account ? `<button class="log-copy log-account" data-copy="${esc(l.account)}" title="${esc(l.account)} · 点击复制">${esc(l.account)}</button>` : '<span class="log-secondary">未分配</span>'}</td>
-        <td><button class="log-copy log-model" data-copy="${esc(l.model)}" title="${esc(l.model)} · 点击复制"><img src="/static/claude.svg" alt="" width="15" height="15"><span>${esc(l.model)}</span></button></td>
-        <td class="log-mode"><span class="${l.stream ? "is-stream" : ""}">${l.stream ? "流式" : "非流式"}</span></td>
-        <td class="log-tps">${l.tps > 0 ? l.tps.toFixed(1) : "—"}</td>
-        <td class="log-status-col"><span class="log-status ${l.success ? "ok" : "err"}">${l.success ? "成功" : "失败"}${l.status_code ? ` · ${l.status_code}` : ""}</span></td>
-        <td class="log-token">${hasUsage ? `<b>${logNumbers.format(l.input_tokens)}</b><i>/</i><b>${logNumbers.format(output)}</b>` : '<span class="log-secondary">—</span>'}</td>
-        <td class="log-performance"><span class="log-latency ${firstTone}"><small>首字</small><b>${fmtSeconds(l.first_token_ms)}</b></span><span class="log-latency ${durationTone}"><small>总计</small><b>${fmtSeconds(l.duration_ms)}</b></span></td>
-        <td class="log-details"><button class="log-open act-log-detail" data-id="${l.id}" aria-label="查看调用 ${l.id} 详情" title="${esc(l.error)}">${l.error ? `<span class="log-error-preview">${esc(l.error)}</span>` : "查看详情"}</button></td>
+        <td class="log-check-cell" data-label="选择"><input class="log-check" type="checkbox" value="${l.id}" aria-label="选择日志 ${l.id}"></td>
+        <td class="log-time" data-label="时间"><time datetime="${esc(l.created_at)}">${esc(fmtTime(l.created_at))}</time></td>
+        <td data-label="账号">${l.account ? `<button class="log-copy log-account" data-copy="${esc(l.account)}" title="${esc(l.account)} · 点击复制">${esc(l.account)}</button>` : '<span class="log-secondary">未分配</span>'}</td>
+        <td data-label="模型"><button class="log-copy log-model" data-copy="${esc(l.model)}" title="${esc(l.model)} · 点击复制"><img src="/static/claude.svg" alt="" width="15" height="15"><span>${esc(l.model)}</span></button></td>
+        <td class="log-mode" data-label="响应方式"><span class="${l.stream ? "is-stream" : ""}">${l.stream ? "流式" : "非流式"}</span></td>
+        <td class="log-tps" data-label="TPS">${l.tps > 0 ? l.tps.toFixed(1) : "—"}</td>
+        <td class="log-status-col" data-label="状态码"><span class="log-status ${l.success ? "ok" : "err"}">${l.success ? "成功" : "失败"}${l.status_code ? ` · ${l.status_code}` : ""}</span></td>
+        <td class="log-token" data-label="输入/输出">${hasUsage ? `<b>${logNumbers.format(l.input_tokens)}</b><i>/</i><b>${logNumbers.format(output)}</b>` : '<span class="log-secondary">—</span>'}</td>
+        <td class="log-performance" data-label="耗时"><span class="log-latency ${firstTone}"><small>首字</small><b>${fmtSeconds(l.first_token_ms)}</b></span><span class="log-latency ${durationTone}"><small>总计</small><b>${fmtSeconds(l.duration_ms)}</b></span></td>
+        <td class="log-details" data-label="详情"><button class="log-open act-log-detail" data-id="${l.id}" aria-label="查看调用 ${l.id} 详情" title="${esc(l.error)}">${l.error ? `<span class="log-error-preview">${esc(l.error)}</span>` : "查看详情"}</button></td>
       </tr>`;
       })
       .join("");
@@ -1341,7 +1341,43 @@ async function logout() {
 
 $("#nav").addEventListener("click", (e) => {
   const item = e.target.closest(".nav-item");
-  if (item) switchPage(item.dataset.page);
+  if (item) {
+    switchPage(item.dataset.page);
+    closeNavDrawer();
+  }
+});
+
+// --- mobile navigation drawer ---------------------------------------------
+const navToggle = $("#nav-toggle");
+const navScrim = $("#nav-scrim");
+const sidebar = $("#sidebar");
+
+function openNavDrawer() {
+  sidebar.classList.add("open");
+  navScrim.hidden = false;
+  navToggle.setAttribute("aria-expanded", "true");
+  document.body.classList.add("nav-open");
+}
+
+function closeNavDrawer() {
+  sidebar.classList.remove("open");
+  navScrim.hidden = true;
+  navToggle.setAttribute("aria-expanded", "false");
+  document.body.classList.remove("nav-open");
+}
+
+navToggle.addEventListener("click", () => {
+  if (sidebar.classList.contains("open")) closeNavDrawer();
+  else openNavDrawer();
+});
+$("#nav-close").addEventListener("click", closeNavDrawer);
+navScrim.addEventListener("click", closeNavDrawer);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && sidebar.classList.contains("open")) closeNavDrawer();
+});
+// The drawer only exists below the mobile breakpoint; reset it on resize.
+window.addEventListener("resize", () => {
+  if (window.innerWidth > 900 && sidebar.classList.contains("open")) closeNavDrawer();
 });
 
 $("#account-models").addEventListener("click", (e) => {

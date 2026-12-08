@@ -16,6 +16,7 @@ func main() {
 		return
 	}
 	defer repository.CloseDB()
+	service.StartClaudeBuildMonitor()
 	service.StartAccountStatusMonitor()
 	router.RunServer()
 }

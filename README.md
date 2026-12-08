@@ -25,6 +25,57 @@ cp config.example.yaml config.yaml
 docker compose up -d
 ```
 
+### 从源码构建（不使用 Docker）
+
+需要 Go 1.25 或更高版本，无需 CGO、无需安装 C 编译器。
+
+```bash
+git clone https://github.com/basketikun/claude2api.git
+cd claude2api
+cp config.example.yaml config.yaml
+CGO_ENABLED=0 go build -ldflags="-s -w" -o claude2api ./cmd/server
+./claude2api
+```
+
+启动后访问 `http://127.0.0.1:8787/`，默认管理密码为 `claude2api`（在 `config.yaml` 的 `admin_password` 中修改）。
+
+产物为单个静态二进制文件，前端页面、`VERSION` 与 `CHANGELOG.md` 都已编译进程序，部署时只需二进制和 `config.yaml` 两个文件。`data/` 目录和 SQLite 数据库会在首次启动时自动创建，数据库表由 AutoMigrate 自动补齐，不需要手动执行 `migrations/` 下的脚本。
+
+交叉编译到其他平台时指定 `GOOS` 和 `GOARCH`，例如：
+
+```bash
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o claude2api ./cmd/server
+```
+
+后台运行：
+
+```bash
+nohup ./claude2api > run.log 2>&1 &
+```
+
+#### 配置说明
+
+`config.yaml` 需与二进制放在同一目录（程序也会从当前工作目录查找）。关键项：
+
+| 配置项 | 说明 |
+| --- | --- |
+| `web_host` | 监听地址，`0.0.0.0` 允许局域网访问 |
+| `web_port` | 监听端口，默认 8787 |
+| `web_uc_host` | Artifacts 沙箱使用的独立域名，必须与主域名不同 |
+| `admin_password` | 管理后台密码 |
+| `proxy` | 出口代理，留空为直连 |
+
+> [!NOTE]
+> `web_uc_host` 默认值为 `localhost`，这会让 `http://localhost:8787` 被当作 Artifacts 沙箱请求而返回 `401 unauthorized`。本机访问请使用 `http://127.0.0.1:8787`，或把 `web_uc_host` 改成其他域名（如 `uc.example.com`）。
+
+#### 关闭上游构建信息自动抓取
+
+程序启动时会从 claude.ai 首页读取当前的 `anthropic-client-sha` 并定时刷新，以适配上游前端发布。如果所在网络无法访问 claude.ai 或希望固定使用内置值，可设置环境变量关闭：
+
+```bash
+CLAUDE2API_DISABLE_BUILD_FETCH=1 ./claude2api
+```
+
 ## 版本与更新提示
 
 根目录 `VERSION` 保存当前版本，格式为 `v1.0.0`，编译时嵌入程序。发布版本时修改此文件，重新编译或构建镜像；管理页侧栏底部显示运行中的版本，并提供 GitHub 入口。

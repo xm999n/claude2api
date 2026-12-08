@@ -16,7 +16,7 @@ import (
 type Settings struct {
 	Proxy                      string `json:"proxy" yaml:"proxy"`
 	WebHost                    string `json:"web_host" yaml:"web_host"`
-	WebPort                    int    `json:"web_port" yaml:"-"`
+	WebPort                    int    `json:"web_port" yaml:"web_port"`
 	WebUCHost                  string `json:"-" yaml:"web_uc_host"`
 	AdminPassword              string `json:"-" yaml:"admin_password"`
 	StatusCheckIntervalSeconds int    `json:"status_check_interval_seconds" yaml:"status_check_seconds"`

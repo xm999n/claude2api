@@ -6,8 +6,11 @@ const (
 	claudeAccept         = "*/*"
 	claudeAcceptLanguage = "en-US,en;q=0.9"
 	claudeClientPlatform = "web_claude_ai"
-	claudeClientVersion  = "1.0.0"
-	claudeClientSHA      = "882d9a7d43eced6a100e636e1dfdebc55764bd78"
+
+	// 内置回退值。程序启动后会从 claude.ai 首页读取当前构建信息覆盖它们，
+	// 这里的值只在抓取成功之前（或抓取被禁用时）使用。
+	claudeClientVersion = "1.0.0"
+	claudeClientSHA     = "882d9a7d43eced6a100e636e1dfdebc55764bd78"
 
 	fallbackAnonID   = "claudeai.v1.551770c2-6f7e-499b-a039-9cbb0998b0a9"
 	fallbackDeviceID = "8370843e-1ef9-4a50-badf-7894e7957a29"
@@ -26,6 +29,8 @@ func BuildHeaders(seed string) map[string]string {
 		anonID = "claudeai.v1." + uuid.NewSHA1(anonNS, []byte(seed)).String()
 		deviceID = uuid.NewSHA1(deviceNS, []byte(seed)).String()
 	}
+	// 构建信息随上游发布变化，每次请求读取当前缓存值。
+	build := CurrentClaudeBuild()
 	return map[string]string{
 		"accept":                    claudeAccept,
 		"content-type":              "application/json",
@@ -34,8 +39,8 @@ func BuildHeaders(seed string) map[string]string {
 		"user-agent":                claudeAIUserAgent,
 		"accept-language":           claudeAcceptLanguage,
 		"anthropic-client-platform": claudeClientPlatform,
-		"anthropic-client-version":  claudeClientVersion,
-		"anthropic-client-sha":      claudeClientSHA,
+		"anthropic-client-version":  build.Version,
+		"anthropic-client-sha":      build.SHA,
 		"anthropic-anonymous-id":    anonID,
 		"anthropic-device-id":       deviceID,
 	}
