@@ -406,7 +406,25 @@ func (claudeAI *ClaudeAI) SendMessage(email, convID, model string, prompt Prompt
 		return resp.StatusCode, nil, fmt.Errorf("发送消息 HTTP %d: %s", resp.StatusCode, bodyText)
 	}
 	resp.Body = CaptureAccountUsage(resp.Body, record, inputTokens)
-	return 200, record, parseCompletionSSE(resp.Body, onText)
+	emitted := false
+	tracked := func(text string) {
+		if text != "" {
+			emitted = true
+		}
+		if onText != nil {
+			onText(text)
+		}
+	}
+	if err := parseCompletionSSE(resp.Body, tracked); err != nil {
+		return 200, record, err
+	}
+	// 上游有时返回 200 但整个流里没有任何正文（限流、风控或空回复）。
+	// 这种情况必须报错，否则调用方会把它当成一次成功的空回答，
+	// 客户端表现为「发了长消息没有任何回复」。
+	if !emitted {
+		return 502, record, fmt.Errorf("上游没有返回任何内容")
+	}
+	return 200, record, nil
 }
 
 // parseCompletionSSE 解析 completion 流。

@@ -65,7 +65,10 @@ func AnthropicMessages(c *gin.Context) {
 		apiError(c, http.StatusBadRequest, "图片处理失败: "+err.Error())
 		return
 	}
-	prompt.ForceInline = true
+	// 长对话必须走附件降级（见 dispatcher 里的 BigContextAttachment）。
+	// 这里曾经写死 ForceInline=true，导致 Claude Code 这类走 /v1/messages 的
+	// 客户端发长对话时永远跳过降级，超长 prompt 被上游截断或直接不返回，
+	// 表现为「说长话不回复」。
 	prompt.Text += "\n\nContinue the conversation above with only the assistant's next response."
 	prompt.RawRequest = raw
 	prompt.APIKey = middleware.CurrentAPIKey(c)
@@ -242,19 +245,29 @@ func (s *messageStream) stop(reason string, usage repository.TextUsage) {
 	s.event("message_stop", gin.H{"type": "message_stop"})
 }
 
+// errorEvent 按 Anthropic 流式协议发出错误事件。
+func (s *messageStream) errorEvent(message string) {
+	s.event("error", gin.H{
+		"type":  "error",
+		"error": gin.H{"type": "api_error", "message": message},
+	})
+}
+
 func anthropicStream(c *gin.Context, model string, prompt service.Prompt) {
 	stream := newMessageStream(c, model)
 	stream.open(gin.H{"type": "text", "text": ""})
 	_, usage, err := runAndCollect("messages", model, true, prompt, func(text string) {
 		stream.delta(gin.H{"type": "text_delta", "text": text})
 	})
-	stop := "end_turn"
 	if err != nil {
-		stream.delta(gin.H{"type": "text_delta", "text": "\n[错误] " + err.Error()})
-		stop = "error"
+		// 把失败作为 Anthropic error 事件发出，客户端才会显示错误并重试；
+		// 塞进 text_delta 会让它当成一次正常但内容古怪的回复。
+		stream.close()
+		stream.errorEvent(err.Error())
+		return
 	}
 	stream.close()
-	stream.stop(stop, usage)
+	stream.stop("end_turn", usage)
 }
 
 // anthropicToolNonStream 带 tools 的非流式：解析标签协议后输出 content blocks。
@@ -333,11 +346,8 @@ func anthropicToolStream(c *gin.Context, model string, prompt service.Prompt) {
 		}
 	})
 	if err != nil {
-		// 始终新开一个 text 块承载错误信息，避免写入已关闭/非文本块。
-		stream.open(gin.H{"type": "text", "text": ""})
-		stream.delta(gin.H{"type": "text_delta", "text": "\n[错误] " + err.Error()})
-		stream.close()
-		stopReason = "error"
+		stream.errorEvent(err.Error())
+		return
 	}
 	stream.stop(stopReason, usage)
 }

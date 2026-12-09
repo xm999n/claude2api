@@ -78,9 +78,12 @@ func importAccounts(items []string) <-chan importResult {
 	go func() {
 		defer close(results)
 		var wg sync.WaitGroup
-		// ponytail: 固定 10 并发，上游限流变化时再改为配置项。
-		sem := make(chan struct{}, 10)
-		slog.Info("[导入] 批量导入开始", "total", len(items))
+		workers := config.Get().ImportConcurrency
+		if workers <= 0 {
+			workers = 10
+		}
+		sem := make(chan struct{}, workers)
+		slog.Info("[导入] 批量导入开始", "total", len(items), "concurrency", workers)
 		for _, key := range items {
 			wg.Go(func() {
 				sem <- struct{}{}
@@ -129,15 +132,32 @@ func AdminRefreshAccount(c *gin.Context) {
 }
 
 func AdminGetConfig(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"config": config.Get()})
+	cfg := config.Get()
+	view := gin.H{
+		"config":                    cfg,
+		"fields":                    config.Fields,
+		"admin_password_is_default": config.PasswordIsDefault(),
+		// 运行信息只用于展示，不可修改。
+		"config_path":    config.Path(),
+		"data_dir":       config.DataDir(),
+		"upstream_build": service.UpstreamBuildLabel(),
+	}
+	c.JSON(http.StatusOK, view)
 }
 
 func AdminUpdateConfig(c *gin.Context) {
 	var patch map[string]any
-	_ = c.ShouldBindJSON(&patch)
-	cfg := config.Update(patch)
-	slog.Info("[配置] 已更新配置项", "keys", configKeys(patch))
-	c.JSON(http.StatusOK, gin.H{"config": cfg})
+	if err := c.ShouldBindJSON(&patch); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "请求格式错误"})
+		return
+	}
+	result, err := config.Update(patch)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error(), "result": result})
+		return
+	}
+	slog.Info("[配置] 已更新配置项", "changed", result.Changed, "restart", result.Restart, "rejected", result.Rejected)
+	c.JSON(http.StatusOK, result)
 }
 
 func AdminDeleteAccount(c *gin.Context) {
@@ -266,15 +286,6 @@ func AdminDeleteLogs(c *gin.Context) {
 	removed := repository.DeleteAPILogs(body.IDs)
 	slog.Info("[日志] 批量删除调用日志", "removed", removed)
 	c.JSON(http.StatusOK, gin.H{"removed": removed})
-}
-
-// configKeys 只记录配置键名。
-func configKeys(patch map[string]any) []string {
-	keys := make([]string, 0, len(patch))
-	for k := range patch {
-		keys = append(keys, k)
-	}
-	return keys
 }
 
 // atoiDefault 解析整数。

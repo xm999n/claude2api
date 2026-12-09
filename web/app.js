@@ -79,22 +79,35 @@ let curPage = 1;
 let pageSize = 10;
 
 const CONFIG_FIELDS = [
+  "web_host",
+  "web_port",
+  "admin_password",
   "proxy",
+  "web_uc_host",
   "retry_count",
   "max_chat_history_length",
   "chat_delete",
   "detailed_api_log",
   "status_check_interval_seconds",
   "remove_invalid_account",
+  "import_concurrency",
 ];
 
+// 密码不回显：后端不返回明文，读取时始终留空。
+const CONFIG_SECRET_FIELDS = new Set(["admin_password"]);
+
 const CONFIG_DEFAULTS = {
+  web_host: "0.0.0.0",
+  web_port: 8787,
+  proxy: "",
+  web_uc_host: "",
   retry_count: 0,
   max_chat_history_length: 12000,
   chat_delete: true,
   detailed_api_log: false,
   status_check_interval_seconds: 21600,
   remove_invalid_account: false,
+  import_concurrency: 10,
 };
 
 async function api(path, method = "GET", body = null, stream = false) {
@@ -548,38 +561,135 @@ function closeDetail() {
   $("#detail-mask").classList.add("hidden");
 }
 
+// 保存前的配置快照，用于脏检查与撤销。
+let configSnapshot = {};
+
+function configValueOf(key) {
+  const el = $("#cfg-" + key);
+  if (!el) return "";
+  return String(el.value ?? "");
+}
+
+function normalizeConfigValue(key, value) {
+  const text = String(value ?? "").trim();
+  if (key === "chat_delete" || key === "detailed_api_log" || key === "remove_invalid_account") {
+    return text === "true" ? "true" : "false";
+  }
+  if (key === "web_host") {
+    // 空值在下拉里没有对应项，按默认值处理。
+    return text || CONFIG_DEFAULTS.web_host;
+  }
+  if (key === "admin_password") return text;
+  return text;
+}
+
+function snapshotMatches() {
+  return CONFIG_FIELDS.every((key) => normalizeConfigValue(key, configValueOf(key)) === (configSnapshot[key] ?? ""));
+}
+
+function syncConfigDirty() {
+  const dirty = !snapshotMatches();
+  const save = $("#btn-cfg-save");
+  const reset = $("#btn-cfg-reset");
+  if (save) save.disabled = !dirty;
+  if (reset) reset.disabled = !dirty;
+  $("#cfg-dirty")?.classList.toggle("hidden", !dirty);
+}
+
+function setConfigField(key, value) {
+  const el = $("#cfg-" + key);
+  if (!el) return;
+  const text = String(value ?? "");
+  if (el.tagName === "SELECT" && el.tomselect) el.tomselect.setValue(text, true);
+  else el.value = text;
+}
+
 async function loadConfig() {
   try {
     const data = await api("/api/config");
     const c = data.config || {};
-    for (const k of CONFIG_FIELDS) {
-      const el = $("#cfg-" + k);
-      if (!el) continue;
-      const value = String(c[k] ?? CONFIG_DEFAULTS[k] ?? "");
-      if (el.tagName === "SELECT") el.tomselect.setValue(value, true);
-      else el.value = value;
+    configSnapshot = {};
+    for (const key of CONFIG_FIELDS) {
+      const raw = CONFIG_SECRET_FIELDS.has(key) ? "" : String(c[key] ?? CONFIG_DEFAULTS[key] ?? "");
+      setConfigField(key, raw);
+      configSnapshot[key] = normalizeConfigValue(key, raw);
     }
+    const hint = $("#cfg-password-hint");
+    if (hint) {
+      hint.textContent = data.admin_password_is_default ? "当前为默认密码" : "";
+      hint.classList.toggle("settings-hint-warn", Boolean(data.admin_password_is_default));
+    }
+    $("#cfg-default-pw-banner")?.classList.toggle("hidden", !data.admin_password_is_default);
+    renderRuntimeInfo(c);
+    syncConfigDirty();
   } catch (e) {
     showMsg("加载配置失败: " + e.message, "err");
   }
 }
 
-async function saveConfig() {
+function renderRuntimeInfo(c) {
+  const configPath = $("#cfg-info-config");
+  if (configPath) configPath.textContent = c.config_path || "—";
+  const dataDir = $("#cfg-info-datadir");
+  if (dataDir) dataDir.textContent = c.data_dir || "—";
+  const build = $("#cfg-info-build");
+  if (build) build.textContent = c.upstream_build || "尚未抓取";
+}
+
+const CONFIG_LABELS = {
+  web_host: "服务监听地址",
+  web_port: "服务监听端口",
+  web_uc_host: "Artifacts 独立域名",
+  admin_password: "管理密码",
+  proxy: "上游出口代理",
+  retry_count: "账号切换重试次数",
+  max_chat_history_length: "上下文内联长度上限",
+  chat_delete: "会话结束后自动删除上游会话",
+  status_check_interval_seconds: "账号状态轮询间隔",
+  remove_invalid_account: "凭据失效时删除账号",
+  detailed_api_log: "记录完整请求与响应",
+  import_concurrency: "批量导入并发数",
+};
+
+function showRestartBanner(keys) {
+  const banner = $("#cfg-restart-banner");
+  const list = $("#cfg-restart-list");
+  if (!banner || !list) return;
+  if (!keys?.length) {
+    banner.classList.add("hidden");
+    return;
+  }
+  list.textContent = keys.map((key) => CONFIG_LABELS[key] || key).join("、");
+  banner.classList.remove("hidden");
+}async function saveConfig() {
   const patch = {};
-  for (const k of CONFIG_FIELDS) {
-    const el = $("#cfg-" + k);
-    if (el) patch[k] = el.value;
+  for (const key of CONFIG_FIELDS) {
+    const value = normalizeConfigValue(key, configValueOf(key));
+    // 密码留空表示不修改，不要提交空串覆盖。
+    if (CONFIG_SECRET_FIELDS.has(key) && value === "") continue;
+    if (value !== (configSnapshot[key] ?? "")) patch[key] = value;
+  }
+  if (!Object.keys(patch).length) {
+    showMsg("无配置变更", "ok");
+    return;
   }
   const btn = $("#btn-cfg-save");
   btn.disabled = true;
   try {
-    await api("/api/config", "POST", patch);
-    showMsg("设置已保存，即时生效", "ok");
+    const result = await api("/api/config", "POST", patch);
     await loadConfig();
+    if (result.rejected?.length) {
+      showMsg("以下值不合法：" + result.rejected.map((k) => CONFIG_LABELS[k] || k).join("、"), "err");
+    } else if (result.restart?.length) {
+      showRestartBanner(result.restart);
+      showMsg("配置已保存，部分项需重启进程生效", "ok");
+    } else {
+      showMsg("配置已保存并生效", "ok");
+    }
   } catch (e) {
-    showMsg("保存设置失败: " + e.message, "err");
+    showMsg("保存失败: " + e.message, "err");
   } finally {
-    btn.disabled = false;
+    syncConfigDirty();
   }
 }
 
@@ -656,7 +766,7 @@ async function loadChatModels() {
     picker.clear();
     picker.clearOptions();
     picker.addOptions(names.map((id) => ({ id })));
-    picker.settings.placeholder = names.length ? "选择模型" : "暂无可用模型";
+    picker.settings.placeholder = names.length ? "选择模型" : "无可用模型";
     if (names.length) {
       picker.setValue(names.includes(previous) ? previous : names[0]);
       picker.enable();
@@ -1408,6 +1518,34 @@ $("#import-mask").addEventListener("click", (e) => {
 });
 $("#btn-del-expired").addEventListener("click", deleteExpired);
 $("#btn-cfg-save").addEventListener("click", saveConfig);
+$("#btn-cfg-reset")?.addEventListener("click", () => {
+  for (const key of CONFIG_FIELDS) setConfigField(key, CONFIG_SECRET_FIELDS.has(key) ? "" : configSnapshot[key] ?? "");
+  syncConfigDirty();
+});
+// 任何输入变化都重算脏状态，避免用户以为已经保存。
+$("#page-system")?.addEventListener("input", syncConfigDirty);
+$("#page-system")?.addEventListener("change", syncConfigDirty);
+// 设置分组导航：滚动到对应面板并高亮。
+$("#settings-nav")?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-target]");
+  if (!button) return;
+  const panel = document.getElementById(button.dataset.target);
+  if (!panel) return;
+  panel.scrollIntoView({ behavior: "smooth", block: "start" });
+  for (const item of $("#settings-nav").querySelectorAll("[data-target]")) {
+    item.classList.toggle("active", item === button);
+  }
+});
+// 密码字段显示/隐藏。
+$("#page-system")?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-reveal]");
+  if (!button) return;
+  const input = document.getElementById(button.dataset.reveal);
+  if (!input) return;
+  const reveal = input.type === "password";
+  input.type = reveal ? "text" : "password";
+  button.textContent = reveal ? "隐藏" : "显示";
+});
 $("#btn-logout").addEventListener("click", logout);
 $("#btn-key-create").addEventListener("click", openCreateKey);
 $("#btn-test-send").addEventListener("click", sendTestChat);

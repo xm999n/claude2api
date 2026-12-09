@@ -12,10 +12,11 @@ import (
 func main() {
 	config.Load()
 	if err := repository.InitDB(); err != nil {
-		slog.Error("[启动] 数据库初始化失败", "err", err)
+		slog.Error("数据库初始化失败", "err", err)
 		return
 	}
 	defer repository.CloseDB()
+
 	service.StartClaudeBuildMonitor()
 	service.StartAccountStatusMonitor()
 	router.RunServer()

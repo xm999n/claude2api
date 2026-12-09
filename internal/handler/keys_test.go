@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 
 	"claude2api/internal/config"
@@ -17,11 +16,11 @@ import (
 
 func TestAdminKeyScopeAndPoolFiltering(t *testing.T) {
 	t.Chdir(t.TempDir())
-	if err := os.WriteFile("config.example.yaml", []byte("admin_password: local-test\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
 	config.Load()
 	if err := repository.InitDB(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := config.Update(map[string]any{"admin_password": "local-test"}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {

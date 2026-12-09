@@ -1,7 +1,6 @@
 package repository
 
 import (
-	"os"
 	"slices"
 	"testing"
 
@@ -11,9 +10,6 @@ import (
 func setupTestDB(t *testing.T) {
 	t.Helper()
 	t.Chdir(t.TempDir())
-	if err := os.WriteFile("config.example.yaml", []byte("admin_password: local-test\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
 	config.Load()
 	if err := InitDB(); err != nil {
 		t.Fatal(err)

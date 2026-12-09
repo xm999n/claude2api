@@ -1,7 +1,6 @@
 package service
 
 import (
-	"os"
 	"testing"
 
 	"claude2api/internal/config"
@@ -10,9 +9,6 @@ import (
 
 func TestPickAPIAccountRespectsKeyScope(t *testing.T) {
 	t.Chdir(t.TempDir())
-	if err := os.WriteFile("config.example.yaml", []byte("admin_password: local-test\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
 	config.Load()
 	if err := repository.InitDB(); err != nil {
 		t.Fatal(err)

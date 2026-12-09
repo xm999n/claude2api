@@ -1,14 +1,5 @@
 .idea
 data/
 logs/
-*.exe
-config.yaml
-
-# 本地构建产物
-/claude2api
-/run.log
-
-# 下载来参考的外部开源项目（非本项目代码）
-/协议/
-
-sessionKey.txt
+config.json
+claude2api

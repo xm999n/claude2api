@@ -168,6 +168,18 @@ func CurrentClaudeBuild() claudeBuild {
 	return claudeBuildCache.build
 }
 
+// UpstreamBuildLabel 返回可展示的上游构建描述。
+func UpstreamBuildLabel() string {
+	build := CurrentClaudeBuild()
+	if build.SHA == "" {
+		return ""
+	}
+	if build.Version == "" {
+		return build.SHA
+	}
+	return build.Version + " · " + build.SHA[:12]
+}
+
 // StartClaudeBuildMonitor 启动后台刷新。首次抓取会同步重试若干次，
 // 因为 Cloudflare 对首页的挑战有概率性放行；之后按固定间隔刷新。
 func StartClaudeBuildMonitor() {

@@ -3,6 +3,7 @@ package adapter
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"testing"
 	"time"
 
@@ -22,6 +23,11 @@ const (
 
 func sdkTestConfig(t *testing.T) (context.Context, string, string, string) {
 	t.Helper()
+	// 这两个用例要连本机真实服务（8787）打上游，默认跳过，
+	// 需要联调时用 CLAUDE2API_SDK_TEST=1 显式开启。
+	if os.Getenv("CLAUDE2API_SDK_TEST") != "1" {
+		t.Skip("跳过 SDK 集成测试：设置 CLAUDE2API_SDK_TEST=1 并先启动本地服务")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
 	return ctx, sdkTestBaseURL, sdkTestAPIKey, sdkTestModel

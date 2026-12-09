@@ -16,6 +16,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -347,7 +348,7 @@ func ServeReverseProxy(w http.ResponseWriter, r *http.Request, onMain bool) {
 			var valid bool
 			apiKey, valid = middleware.PoolCredentialAPIKey(credential)
 			if !valid {
-				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				artifactHostHint(w, r)
 				return
 			}
 		}
@@ -467,20 +468,50 @@ func artifactAuth(path string) (string, string, string, bool) {
 	return ticket.credential, ticket.email, "/" + path, true
 }
 
-// IsUCHost 判断 artifact Host。
+// IsUCHost 判断请求是否发往 Artifacts 隔离域名。
+//
+// Claude 的 Artifacts 产物运行在独立源的 iframe 里，必须和主站不同源，
+// 否则产物中的脚本能直接读到管理凭据。这里只做来源隔离，与 Docker 无关。
 func IsUCHost(hostport string) bool {
 	host := hostname(hostport)
 	if configured := hostname(config.Get().WebUCHost); configured != "" {
 		return strings.EqualFold(host, configured)
 	}
-	return strings.EqualFold(host, "localhost") || strings.HasPrefix(strings.ToLower(host), "uc.")
+	lower := strings.ToLower(host)
+	return lower == "localhost" || strings.HasPrefix(lower, "uc.")
 }
+
+// artifactHostHint 在浏览器直接打开隔离域名时给出可操作说明，
+// 避免只看到一个 401。
+func artifactHostHint(w http.ResponseWriter, r *http.Request) {
+	if !strings.Contains(r.Header.Get("Accept"), "text/html") {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	main := config.Get().WebHost
+	if main == "0.0.0.0" || main == "::" {
+		main = "127.0.0.1"
+	}
+	url := "http://" + net.JoinHostPort(main, strconv.Itoa(config.Get().WebPort)) + "/"
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusUnauthorized)
+	fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>请从主站进入</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#161614;color:#eceae5;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:34rem;padding:2rem}h1{margin:0 0 .75rem;font-size:1.15rem}p{margin:.5rem 0;color:#a09d95}
+a{color:#d97757;text-decoration:none;font-weight:600}code{background:#2b2b28;padding:.1em .4em;border-radius:4px;font-size:.9em}</style>
+<main><h1>这是 Artifacts 隔离域名</h1>
+<p>该域名只用于承载 Claude 产物页面，和管理后台分开，防止产物脚本读到登录凭据。</p>
+<p>管理后台请访问 <a href="%s">%s</a>。</p>
+<p>如果你确实想用当前域名访问后台，请到「系统设置」把 Artifacts 域名改成别的值。</p></main>`, url, url)
+}
+
 
 func artifactOrigin(r *http.Request) string {
 	scheme := requestScheme(r)
 	mainHost := hostname(r.Host)
 	ucHostName := hostname(config.Get().WebUCHost)
 	if ucHostName == "" {
+		// 默认派生：127.0.0.1 → localhost，其余 → uc.<主域名>。
 		if mainHost == "127.0.0.1" || mainHost == "::1" {
 			ucHostName = "localhost"
 		} else {

@@ -227,6 +227,13 @@ func (s *chatStream) finish(reason string, usage repository.TextUsage, includeUs
 	s.done()
 }
 
+// fail 以 OpenAI 错误对象结束流式响应。客户端据此报错并重试，
+// 而不是把错误当成一次正常但内容古怪的回复。
+func (s *chatStream) fail(message string) {
+	s.data(gin.H{"error": gin.H{"message": message, "type": "api_error"}})
+	s.done()
+}
+
 func openAIStream(c *gin.Context, model string, prompt service.Prompt, includeUsage bool) {
 	stream := newChatStream(c, model)
 	stream.send(gin.H{"role": "assistant"}, nil)
@@ -234,7 +241,8 @@ func openAIStream(c *gin.Context, model string, prompt service.Prompt, includeUs
 		stream.send(gin.H{"content": text}, nil)
 	})
 	if err != nil {
-		stream.send(gin.H{"content": "\n[错误] " + err.Error()}, nil)
+		stream.fail(err.Error())
+		return
 	}
 	stream.finish("stop", usage, includeUsage)
 }
@@ -333,7 +341,8 @@ func openAIToolStream(c *gin.Context, model string, prompt service.Prompt, inclu
 		}
 	})
 	if err != nil {
-		stream.send(gin.H{"content": "\n[错误] " + err.Error()}, nil)
+		stream.fail(err.Error())
+		return
 	}
 	stream.finish(stopReason, usage, includeUsage)
 }

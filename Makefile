@@ -1,10 +1,13 @@
 .PHONY: build clean run
 
+BINARY ?= claude2api
+LDFLAGS ?= -s -w
+
 build:
-	go build -ldflags="-s -w" -o claude2api ./cmd/server
+	go build -trimpath -ldflags="$(LDFLAGS)" -o $(BINARY) ./cmd/server
 
 run:
 	go run ./cmd/server
 
 clean:
-	rm -f claude2api
+	rm -f $(BINARY)

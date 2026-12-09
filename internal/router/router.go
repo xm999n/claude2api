@@ -1,9 +1,12 @@
 package router
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"strconv"
 	"time"
 
 	"claude2api/internal/adapter"
@@ -90,18 +93,26 @@ func page(name string) gin.HandlerFunc {
 }
 
 // RunServer 启动 Web 服务。
+//
+// 监听地址与端口改动需要重启进程：热切换会掐断正在进行的流式对话，
+// 而且绑定失败时无法同步告知用户，所以后台只提示重启。
 func RunServer() {
 	s := config.Get()
 	gin.SetMode(gin.ReleaseMode)
 
-	addr := fmt.Sprintf("%s:%d", s.WebHost, s.WebPort)
-	fmt.Printf("[web] 镜像 + 管理已启动: http://%s\n", addr)
-	fmt.Printf("[web]   管理与号池入口:        http://%s/\n", addr)
-	fmt.Printf("[web]   镜像站(claude.ai):     选择账号后进入\n")
-	fmt.Printf("[web]   artifact 沙箱与主站共用端口\n")
-	fmt.Println("[web] 按 Ctrl+C 停止")
+	addr := listenAddr(s)
+	printBanner(addr)
 	server := http.Server{Addr: addr, Handler: newSinglePortHandler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
-	if err := server.ListenAndServe(); err != nil {
+	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		slog.Error("[web] 主站启动失败", "err", err)
 	}
+}
+
+func listenAddr(s config.Settings) string {
+	return net.JoinHostPort(s.WebHost, strconv.Itoa(s.WebPort))
+}
+
+func printBanner(addr string) {
+	fmt.Printf("启动在: http://%s\n", addr)
+	fmt.Println("[web] 按 Ctrl+C 停止")
 }

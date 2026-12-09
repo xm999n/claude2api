@@ -72,13 +72,37 @@ func PublicAccounts() []PublicAccount {
 	return out
 }
 
+// StartAccountStatusMonitor 定时刷新账号状态。刷新间隔改动后立即按新间隔重排。
 func StartAccountStatusMonitor() {
 	go func() {
+		timer := time.NewTimer(statusInterval())
+		defer timer.Stop()
+		changes := config.Watch()
 		for {
-			time.Sleep(time.Duration(config.Get().StatusCheckIntervalSeconds) * time.Second)
-			checkAccountStatuses()
+			select {
+			case <-timer.C:
+				checkAccountStatuses()
+				timer.Reset(statusInterval())
+			case <-changes:
+				// 配置保存后重新计时，避免用户改了间隔还要等旧周期跑完。
+				if !timer.Stop() {
+					select {
+					case <-timer.C:
+					default:
+					}
+				}
+				timer.Reset(statusInterval())
+			}
 		}
 	}()
+}
+
+func statusInterval() time.Duration {
+	seconds := config.Get().StatusCheckIntervalSeconds
+	if seconds <= 0 {
+		seconds = 21600
+	}
+	return time.Duration(seconds) * time.Second
 }
 
 func RefreshAccount(email string) (*repository.Account, bool) {
